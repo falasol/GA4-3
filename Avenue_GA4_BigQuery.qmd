@@ -326,3 +326,10 @@ Include (as relevant):
 
 Google provides additional [comparison guidance](https://support.google.com/analytics/answer/13578783) and [data-filter guidance](https://support.google.com/analytics/answer/13296761).
 
+
+**Published report:** 
+
+-   [View my GitHub Pages report](https://falasol.github.io/GA4-3/Avenue_GA4_BigQuery.html)
+
+-   [GithUb Repo](https://github.com/falasol/GA4-3)
+

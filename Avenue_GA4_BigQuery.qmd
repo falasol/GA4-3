@@ -1,0 +1,328 @@
+---
+title: "Avenue Shabu: GA4 BigQuery Export and First Five Queries"
+subtitle: "Export verification, descriptive analysis, and measurement limitations"
+author: "Team 7"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 4
+    number-sections: false
+    embed-resources: true
+---
+
+
+## What you will produce (deliverables)
+
+### Deliverable 1 — BigQuery Export Verification Evidence (½–1 page)
+
+Provide clear evidence that GA4 is linked to BigQuery and that data is arriving.
+
+**Evidence summary:** The Avenue Shabu Website GA4 property is linked to BigQuery project `cpp-msdm-team`. The BigQuery query result for dataset `analytics_561025548` shows 336 event rows dated November 24, 2026, establishing a nonempty export for that date in the captured snapshot.
+
+Include (at minimum):
+
+- Evidence the GA4 property is linked to a BigQuery project/dataset (screenshot or configuration summary)
+
+  **Configuration summary:** GA4 property: Avenue Shabu Website (property ID `561025548`); BigQuery project: `cpp-msdm-team`; GA4 export dataset: `analytics_561025548`. A daily export table was present; the screenshot does not establish whether streaming export was also enabled.
+
+  ![GA4 property linked to the BigQuery project](images/paste-1.png)
+- Evidence that GA4 export tables exist and contain rows (e.g., `events_YYYYMMDD` and/or intraday tables)
+
+  **Export table and row evidence:** The daily table `cpp-msdm-team.analytics_561025548.events_20261124` was present. In the screenshot below, Query 1 returned 336 event rows for November 24, 2026.
+
+  ![BigQuery daily event count result](images/paste-2.png)
+- The date range you verified (e.g., “We confirmed data exists for Feb 1–Feb 7”)
+
+  **Verified date range:** November 24, 2026 is the only event date displayed in the daily-count screenshot. GA4 event dates use the property’s reporting time zone.
+- A short note on **data freshness** expectations (e.g., daily tables vs intraday availability)
+
+  **Data freshness:** Daily tables generally contain the previous day’s events, but delivery can be delayed and late events can update daily tables for up to three days. Intraday tables, when streaming is enabled, are more current and can be incomplete; the BigQuery sandbox does not support intraday export. See Google’s [export schema](https://support.google.com/analytics/answer/7029846) and [export details](https://support.google.com/analytics/answer/9358801).
+
+📸 **Screenshots required:** BigQuery dataset view showing export tables and/or a query result showing event rows exist.
+
+**Quality bar:** A reader should be able to independently confirm that export is active and not empty.
+
+---
+
+### Deliverable 2 — “First 5 Queries” (GoogleSQL) + Interpretation (Primary Deliverable)
+
+Write **five short SQL queries** that produce basic aggregates and sanity checks from the GA4 export.
+
+Each query must include:
+
+- Query title (what question it answers)
+- SQL (GoogleSQL)
+- Output summary (1–2 sentences describing what the table shows)
+- **One paragraph interpretation** (stakeholder-facing):
+  - what it measures
+  - what you observe
+  - why it matters
+  - key caveats/assumptions
+
+**Response:** Each query below includes its title, GoogleSQL, a place for results, an output summary, and a stakeholder-facing interpretation.
+
+#### Required coverage (use these categories; adapt specifics to your site/client)
+
+1. **Events per day** (sanity trend / volume check)
+
+   **Query title:** Events per day
+
+   **Question:** How many events were exported each day?
+
+   **SQL (GoogleSQL):**
+
+   ```sql
+   SELECT
+     PARSE_DATE('%Y%m%d', event_date) AS event_day,
+     COUNT(*) AS event_count
+   FROM `cpp-msdm-team.analytics_561025548.events_20*`
+   GROUP BY event_day
+   ORDER BY event_day;
+   ```
+
+
+   **Result table:**
+
+   | event_day | event_count |
+   |:--|--:|
+   | 2026-11-24 | 336 |
+
+   The corresponding BigQuery screenshot appears under Deliverable 1.
+
+   **Output summary (1–2 sentences):** The supplied query result shows 336 events dated November 24, 2026. No other event date is shown in that screenshot.
+
+   **Interpretation (one paragraph):** The query counts recorded GA4 events by date, and the captured result shows 336 events for November 24. This confirms that the export contained event rows and provides an initial volume check. Because only one date is shown, it is too early to identify a trend; the first export day may be incomplete and late events may still arrive. An event is an interaction, not a unique visitor or customer.
+
+   The wildcard query reads all available daily tables. Its result may change as new daily tables or late-arriving events are added; the screenshot and numbers above represent the captured snapshot.
+2. **Top events** (confirm key events exist and are named correctly)
+
+   **Query title:** Top events
+
+   **Question:** Which event names were recorded most frequently?
+
+   **SQL (GoogleSQL):**
+
+   ```sql
+   SELECT
+     event_name,
+     COUNT(*) AS event_count
+   FROM `cpp-msdm-team.analytics_561025548.events_20*`
+   GROUP BY event_name
+   ORDER BY event_count DESC, event_name;
+   ```
+
+
+   **Result table:**
+
+   | event_name | event_count |
+   |:--|--:|
+   | page_view | 101 |
+   | session_start | 84 |
+   | first_visit | 75 |
+   | user_engagement | 49 |
+   | scroll | 26 |
+   | click | 1 |
+
+   ![BigQuery top events result](images/paste-3.png)
+
+   **Output summary (1–2 sentences):** The six event names in the supplied result total 336 events. The most frequent were `page_view` (101), `session_start` (84), and `first_visit` (75); `user_engagement` (49), `scroll` (26), and `click` (1) were also recorded.
+
+   **Interpretation (one paragraph):** The event inventory shows what GA4 recorded in the captured export, led by 101 page views, and confirms that page-view and scroll events are available for an engagement analysis. No events specifically named `sign_up`, `purchase`, or a reservation event appear in this result, so the screenshot does not establish completed signups or bookings. An event name alone does not tell us whether GA4 has marked any event as a key event, and an absent event may be untracked or may not have occurred. Counts are interactions rather than unique people, and the screenshot reflects a short, potentially incomplete period.
+
+3. **Top pages** (page performance; use page location/title)
+
+   **Query title:** Top pages
+
+   **Question:** Which page locations received the most page views?
+
+   **SQL (GoogleSQL):**
+
+   ```sql
+   SELECT
+     (
+       SELECT p.value.string_value
+       FROM UNNEST(event_params) AS p
+       WHERE p.key = 'page_location'
+       LIMIT 1
+     ) AS page_location,
+     COUNT(*) AS page_views
+   FROM `cpp-msdm-team.analytics_561025548.events_20*`
+   WHERE event_name = 'page_view'
+   GROUP BY page_location
+   ORDER BY page_views DESC, page_location
+   LIMIT 20;
+   ```
+
+
+   **Result table (top three visible rows):**
+
+   | page_location | page_views |
+   |:--|--:|
+   | `https://www.avenueshabu.com/` | 82 |
+   | `https://www.avenueshabu.com/?rc=FEEDBACK` | 9 |
+   | `https://www.avenueshabu.com/book-online` | 4 |
+
+   The screenshot indicates nine result rows, but the lower rows are not all visible; only the top three are transcribed here.
+
+   ![BigQuery top pages result](images/paste-4.png)
+
+   **Output summary (1–2 sentences):** The homepage URL had 82 page views, the `?rc=FEEDBACK` homepage variation had 9, and `/book-online` had 4 in the supplied result.
+
+   **Interpretation (one paragraph):** The homepage was the most-viewed recorded URL, with 82 page views, suggesting it is an important place for restaurant information and future calls to action. A homepage URL with a `?rc=FEEDBACK` parameter received 9 views and `/book-online` received 4, but viewing a page does not establish a completed booking or signup. Page views are not unique visitors, query parameters can divide the same page across multiple rows, and a section of a single-page site may not generate a separate page view. The captured results cover a short snapshot and may include test traffic.
+
+4. **Acquisition view** (top channels or source/medium/campaign)
+
+   **Query title:** Acquisition view
+
+   **Question:** What source and medium originally acquired users active during the selected period?
+
+   **SQL (GoogleSQL):**
+
+   ```sql
+   SELECT
+     COALESCE(traffic_source.source, '(not set)') AS first_user_source,
+     COALESCE(traffic_source.medium, '(not set)') AS first_user_medium,
+     COUNT(DISTINCT user_pseudo_id) AS users
+   FROM `cpp-msdm-team.analytics_561025548.events_20*`
+   GROUP BY first_user_source, first_user_medium
+   ORDER BY users DESC, first_user_source, first_user_medium
+   LIMIT 20;
+   ```
+
+
+   **Result table (selected visible rows):**
+
+   | first_user_source | first_user_medium | users |
+   |:--|:--|--:|
+   | (direct) | (none) | 36 |
+   | google | organic | 24 |
+   | ig | social | 3 |
+   | yelp.com | referral | 3 |
+
+   The full screenshot also displays other smaller groups. One source label is truncated in the screenshot, so it is not transcribed here.
+
+   ![BigQuery first-user acquisition result](images/paste-5.png)
+
+   **Output summary (1–2 sentences):** The largest visible first-acquisition group was `(direct) / (none)` with 36 pseudonymous user IDs, followed by `google / organic` with 24. `ig / social` and `yelp.com / referral` each had 3.
+
+   **Interpretation (one paragraph):** Among IDs represented in the captured query, direct/none was the largest first-acquisition group (36), followed by Google organic (24), giving Avenue an initial view of how these users were originally acquired. Direct/none can include visits with unavailable or untagged source information and should not be interpreted simply as people typing the website address. These fields reflect the user’s first acquisition, not necessarily the source of the current session; `COUNT(DISTINCT user_pseudo_id)` excludes missing IDs, an ID may not equal one person, and the short snapshot cannot establish channel effectiveness or causation.
+
+5. **Conversion or key-funnel view** aligned to your North Star (examples below)
+
+   **Query title:** Page-view sessions followed by a scroll event
+
+   **Question:** How many sessions with a page view also recorded a scroll event at or after the first page view?
+
+   **SQL (GoogleSQL):**
+
+   ```sql
+   WITH events AS (
+     SELECT
+       user_pseudo_id,
+       (
+         SELECT p.value.int_value
+         FROM UNNEST(event_params) AS p
+         WHERE p.key = 'ga_session_id'
+         LIMIT 1
+       ) AS ga_session_id,
+       event_name,
+       event_timestamp
+     FROM `cpp-msdm-team.analytics_561025548.events_20*`
+     WHERE event_name IN ('page_view', 'scroll')
+   ),
+   sessions AS (
+     SELECT
+       user_pseudo_id,
+       ga_session_id,
+       MIN(IF(event_name = 'page_view', event_timestamp, NULL)) AS first_page_view,
+       MAX(IF(event_name = 'scroll', event_timestamp, NULL)) AS last_scroll
+     FROM events
+     WHERE user_pseudo_id IS NOT NULL
+       AND ga_session_id IS NOT NULL
+     GROUP BY user_pseudo_id, ga_session_id
+   ),
+   totals AS (
+     SELECT
+       COUNTIF(first_page_view IS NOT NULL) AS page_view_sessions,
+       COUNTIF(
+         first_page_view IS NOT NULL AND last_scroll >= first_page_view
+       ) AS page_view_then_scroll_sessions
+     FROM sessions
+   )
+   SELECT
+     page_view_sessions,
+     page_view_then_scroll_sessions,
+     page_view_sessions - page_view_then_scroll_sessions AS no_recorded_scroll_after_view_sessions,
+     ROUND(
+       100 * SAFE_DIVIDE(page_view_then_scroll_sessions, page_view_sessions),
+       2
+     ) AS page_view_to_scroll_rate_pct
+   FROM totals;
+   ```
+
+   **Result table:**
+
+   | Metric | Result |
+   |:--|--:|
+   | `page_view_sessions` | 74 |
+   | `page_view_then_scroll_sessions` | 19 |
+   | `no_recorded_scroll_after_view_sessions` | 55 |
+   | `page_view_to_scroll_rate_pct` | 25.68% |
+
+   ![BigQuery page-view-to-scroll session query result](images/paste-7.png)
+
+   **Output summary (1–2 sentences):** Of 74 eligible page-view sessions, 19 also recorded a scroll at or after the first page view, yielding a rate of 25.68%. The other 55 sessions had no matching recorded scroll at or after the first page view.
+
+   **Interpretation (one paragraph):** The query measures the share of eligible page-view sessions that also recorded a scroll event at or after the first page view. In the captured result, 19 of 74 sessions (25.68%) met that criterion, providing an initial baseline for deeper interaction with Avenue’s website; 55 did not have a qualifying recorded scroll. This is not a conversion rate, a count of completed signups, or proof that a visitor read the menu or visited the restaurant. Sessions without the required identifiers are excluded, the scroll and page view can occur on different pages in the same session, and GA4 receipt timestamps can tie or arrive out of order. Incomplete tracking or a short observation period can also affect the rate.
+
+   **Measurement note:** The event inventory contains 101 `page_view` events and 26 `scroll` events. Event counts are not the same as the session counts above. Standard GA4 enhanced measurement normally records a `scroll` when a visitor reaches approximately 90% of a page’s vertical depth; Avenue’s specific implementation has not been verified. See [Google’s enhanced measurement documentation](https://support.google.com/analytics/answer/9216061).
+
+   **Earlier exploratory test:** A prior signup-link-click query showed 74 page-view sessions and zero matching signup-link-click sessions. This earlier result is not the scroll-funnel result and does not establish that no registrations occurred.
+
+   ![Earlier signup-link-click query result, superseded by the scroll query](images/paste-6.png)
+
+**Query #5 guidance (choose one based on client type):**
+
+- Lead-gen: `cta_click → form_start → generate_lead` counts and drop-offs
+- Ecommerce: `view_item → add_to_cart → begin_checkout → purchase` counts and rates
+- Content: engaged sessions or key content actions leading to `sign_up` / `subscribe` (if tracked)
+
+**Avenue Shabu application:** Query 5 uses an observed content action—page-view sessions followed by a recorded scroll—as a preliminary website-engagement proxy. It does not measure completed loyalty signups, reservations, repeat visits, or revenue. Those outcomes require separately verified tracking or data.
+
+📌 **Strong recommendation:** At least **one** of your five queries should demonstrate extracting a parameter using `UNNEST(event_params)` (e.g., `page_location`, `form_id`, `link_url`, `campaign`, etc.).
+
+**Response:** Query 3 extracts `page_location` using `UNNEST(event_params)`. Query 5 also extracts `ga_session_id` from event parameters to group events into sessions.
+
+**Quality bar:** A non-technical stakeholder should understand what each query implies, and a technical reader should be able to rerun your SQL exactly.
+
+---
+
+### Deliverable 3 — GA4 UI vs BigQuery Differences Note (½–1 page)
+
+Write a brief note explaining why metrics may not match exactly between GA4 UI and BigQuery.
+
+**Note:** GA4 reports and BigQuery export use related event data but may apply different processing and definitions. Differences do not automatically mean that the export is broken; compare the same property, dates, streams, filters, and metrics first.
+
+Include (as relevant):
+
+- Processing timing and freshness differences
+
+  **Processing and freshness:** GA4 reports and daily BigQuery tables may update at different times, and late events can change recent daily tables. Compare completed dates after data has had time to stabilize.
+- Differences in definitions (users/sessions) and aggregation logic
+
+  **Definitions and aggregation:** BigQuery SQL may count `user_pseudo_id` values or combine user and session IDs, while a GA4 report can use different identity, modeling, or metric definitions. Align the user/session definition and reporting time zone before comparing.
+- Data thresholds, filters, or reporting behavior in GA4 UI
+
+  **GA4 reporting:** Depending on the report, GA4 can apply data thresholds, reporting filters, attribution, or other processing that raw SQL does not reproduce. Check the specific report and settings being compared.
+- Consent mode impacts and missing data scenarios
+
+  **Consent and missing data:** Consent choices and the site’s implementation can affect the events and identifiers available. GA4 may use modeling in some reports, so its estimates can differ from the observations available in BigQuery.
+- Internal traffic filtering differences (if applicable)
+
+  **Internal traffic:** If GA4 has an active exclude filter for internal traffic, matching incoming events are generally excluded before processing and therefore from both GA4 and BigQuery. Differences can still arise from additional report or SQL filters, export exclusions, or changes made during the period. Verify Avenue’s actual settings.
+
+**Quality bar:** Your note should prevent panic when numbers don’t perfectly match and show that you understand measurement limitations.
+
+Google provides additional [comparison guidance](https://support.google.com/analytics/answer/13578783) and [data-filter guidance](https://support.google.com/analytics/answer/13296761).
+

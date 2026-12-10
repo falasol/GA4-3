@@ -1,0 +1,238 @@
+---
+title: "Summary Tables with gtsummary"
+subtitle: "M08 Reflection · Avenue Shabu MSDM CEP"
+author: "Frank Renn"
+institute: "IBM 6400, Cal Poly Pomona"
+date: today
+date-format: "MMMM D, YYYY"
+format:
+  revealjs:
+    theme: serif
+    width: 1600
+    height: 900
+    slide-level: 2
+    footer: "IBM 6400 · M08 Reflection"
+    transition: slide
+    transition-speed: default
+    incremental: false
+    toc: true
+    toc-depth: 1
+    slide-number: c/t
+    scrollable: true
+    smaller: true
+    embed-resources: true
+    reference-location: block
+    title-slide-attributes:
+      data-background-color: "#f1eee7"
+    include-in-header:
+      text: |
+        <style>
+        .reveal {
+          --r-background-color: #fbfaf6;
+          --r-main-color: #202c29;
+          --r-heading-color: #142e27;
+          --r-link-color: #245b4d;
+          --r-link-color-hover: #174235;
+          --r-main-font: system-ui, Arial, sans-serif;
+          --r-heading-font: Georgia, serif;
+          --r-heading-text-transform: none;
+          --r-main-font-size: 39px;
+          --r-code-font: "DejaVu Sans Mono", monospace;
+        }
+        .reveal .slides { text-align: left; }
+        .reveal .slides section { box-sizing: border-box; }
+        .reveal .slides h1 { font-size: 2.55em; letter-spacing: -.045em; line-height: 1.03; }
+        .reveal .slides h2 { font-size: 1.58em; letter-spacing: -.025em; margin-bottom: .54em; }
+        .reveal .slides h3 { font-size: 1.05em; margin-bottom: .32em; }
+        .reveal .slides p { line-height: 1.41; }
+        .reveal .slides a { text-decoration: underline; text-underline-offset: .15em; }
+        .reveal .slides li { margin-bottom: .34em; }
+        .reveal .slides .columns { gap: 2.4em; }
+        .reveal .slides .columns > .column { min-width: 0; }
+        .reveal .slides .prompt {
+          border-left: .19em solid #a25237;
+          background: #f1eee7;
+          padding: .51em .85em;
+          margin: 0 0 .85em;
+          font-size: .75em;
+        }
+        .reveal .slides .prompt p { margin: 0; }
+        .reveal .slides .prompt p + p { margin-top: .45em; }
+        .reveal .slides .data-note {
+          padding: .56em .8em;
+          background: #e9f0ea;
+          border-left: .18em solid #346652;
+          font-size: .8em;
+        }
+        .reveal .slides .data-note p { margin: 0; }
+        .reveal .slides .smallprint, .reveal .slides aside { font-size: .72em; color: #4a5953; }
+        .reveal .slides .smallprint p { margin: .35em 0; }
+        .reveal .slides .refs { font-size: .78em; }
+        .reveal .slides .footnotes { font-size: .72em; color: #4a5953; }
+        .reveal .footer { color: #4a5953; }
+        .reveal .slide-number { background: #234538; }
+        .reveal .slide-number, .reveal .slide-number a { color: #fff; }
+        .reveal .footer::after {
+          content: "";
+          position: fixed;
+          right: 82px;
+          bottom: 18px;
+          width: 24px;
+          height: 24px;
+          border: 2px solid #346652;
+          border-radius: 4px;
+          background:
+            linear-gradient(#346652, #346652) 0 33% / 100% 2px no-repeat,
+            linear-gradient(#346652, #346652) 0 66% / 100% 2px no-repeat,
+            linear-gradient(#346652, #346652) 40% 0 / 2px 100% no-repeat;
+          opacity: .72;
+          box-sizing: border-box;
+          pointer-events: none;
+        }
+        #title-slide {
+          border-top: 12px solid #346652;
+          padding: 1.2em 0 0;
+          text-align: left;
+        }
+        #title-slide .title {
+          max-width: 11em;
+          color: #142e27;
+          text-align: left;
+        }
+        #title-slide .subtitle {
+          color: #a25237;
+          font-weight: 550;
+          margin-top: .8em;
+          text-align: left;
+        }
+        #title-slide .quarto-title-authors { justify-content: flex-start; }
+        #title-slide .quarto-title-author { padding-left: 0; text-align: left; }
+        #title-slide .institute, #title-slide .date { color: #4a5953; text-align: left; }
+        </style>
+editor: visual
+---
+
+# 1 · What gtsummary does
+
+## One workflow for descriptive and model tables
+
+::: prompt
+**Prompt 1.** In Step 1, you have seen how to create a summary table and modify it for various statistical analyses. Summarize the package’s capabilities as explained by the speaker. How may the package benefit you for your school work or career?
+:::
+
+The course lecture starts with a treatment-group comparison in the package’s `trial` data. The workflow moves from describing the sample to comparing groups and reporting fitted models. The same code records which variables were included, how they were summarized, and which statistical methods were used.
+
+::: incremental
+- **Describe the data.** `tbl_summary(by = ...)` adds group columns. Numeric variables can show a median and quartiles or a mean and standard deviation. Categorical variables show counts and percentages. Labels, missing rows, precision, and denominators can be specified.
+- **Compare groups.** `add_p()` can apply a Wilcoxon rank-sum test, a Welch two-sample t-test, or a chi-square test as appropriate. `add_difference()` adds an estimate and confidence interval. The ANCOVA example shows how to report a difference adjusted for covariates.
+- **Report fitted models.** `tbl_regression()` formats an existing model. A linear regression can show coefficients and intervals. A logistic regression can report odds ratios with `exponentiate = TRUE`.
+:::
+
+::: notes
+The choice of test follows the question and design. Welch tests a difference in means without assuming equal group variances. The Wilcoxon rank-sum test compares ranks and does not generally isolate a difference in medians.
+:::
+
+## Where I would use it
+
+::::: columns
+::: {.column width="47%"}
+### Coursework
+
+For the CEP, I can use `tbl_cross()` for a pair of categorical variables and `tbl_regression()` for an adjusted analysis. The lecture also distinguishes routine summaries from complex survey summaries, where weights and the design matter.
+
+I would include the sample size and missingness alongside the result, so I can explain why a model and a descriptive table sometimes use different records.
+:::
+
+::: {.column width="47%"}
+### CRM and loyalty reporting
+
+When Avenue Shabu has enough linked Toast data, I could compare a defined follow-up outcome such as 30-day repeat visits across campaign and holdout groups.
+
+A single pipeline would keep the group denominator, outcome definition, and estimated difference aligned as cohorts update. I could use `tbl_merge()` or `tbl_stack()` to compare reporting periods without rebuilding the tables by hand.
+:::
+:::::
+
+::: aside
+A good CRM table also makes the unit clear. For example, one row per eligible member avoids counting a frequent guest as several separate campaign recipients.
+:::
+
+# 2 · Sjoberg’s extended seminar
+
+## 2.1 · gtsummary, gt, and gtExtras
+
+::: prompt
+**Prompt 2.** In Step 2, you watched the extended presentation of the gtsummary package by its creator, Daniel D. Sjoberg.
+
+**Prompt 2.1.** How does it differ from gt and gtExtras?
+:::
+
+| Package | Its role | Example |
+|:-----------------------|:-----------------------|:-----------------------|
+| **gtsummary** | Builds statistical summaries or turns fitted models into reporting tables. | `tbl_regression()` adds estimates, intervals, and reference rows. |
+| **gt** | Builds and formats display tables from data frames or existing statistical results. | `gt::tab_header()` adds a title and subtitle to a gt table. |
+| **gtExtras** | Adds specialized visuals and display treatments to gt tables. | `gtExtras::gt_plt_sparkline()` adds a small trend chart within each row. |
+
+::: fragment
+For a weekly CRM report, I could generate the statistics with **gtsummary**, convert the result with `as_gt()`, and style it with **gt**. On a separate table of weekly segment counts, a **gtExtras** sparkline could help readers see trends in context.
+:::
+
+::: smallprint
+[Posit’s gt overview](https://opensource.posit.co/software/gt/) · [gtExtras function reference](https://jthomasmock.github.io/gtExtras/reference/index.html)
+:::
+
+## 2.2 · Three additions from the extended seminar {transition="fade"}
+
+::: prompt
+**Prompt 2.2.** Give three things you learned newly that were not explained in the lecture in Step 1.
+:::
+
+1.  **Use table statistics in prose with `inline_text()` (26:58).** The narrative can pull an odds ratio and confidence interval from the same table object. If I change a sample filter and rerender, the number in a sentence updates with the table.
+2.  **Repeat a table by stratum with `tbl_strata()` (32:33).** Sjoberg repeats a treatment summary within tumor grade. My application could repeat acquisition-channel summaries within desktop and mobile, using the same labels and percentages in both panels.
+3.  **Summarize time-to-event estimates with `tbl_survfit()` (20:56).** The seminar summarizes a fitted survival curve at selected time points. For loyalty, the corresponding outcome could be time to a second visit. A member whose follow-up closes first is right-censored, which preserves the observed time at risk.
+
+. . .
+
+Including the data cutoff with each time-to-event table would make it easier to tell which loyalty cohorts have had enough follow-up to compare.
+
+::: smallprint
+[Sjoberg’s video chapters](https://www.youtube.com/watch?v=tANo9E1SYJE) · [Sjoberg’s seminar slides](https://www.danieldsjoberg.com/gtsummary-weill-cornell-presentation/)
+:::
+
+# 3 · Cross-tabulation
+
+## Device group and recorded scroll
+
+::: prompt
+**Prompt 3.** Apply what you learned to your MSDM CEP data. Choose two appropriate variables for cross-tabulation and show if the two variables are associated or not. Use appropriate statistics to test if the two variables are associated. Code, produce the table, and interpret the result.
+:::
+
+For the Avenue Shabu CEP, I chose two categorical variables measured for each website session with a page view.
+
+| Variable | Categories |
+|:-----------------------------------|:-----------------------------------|
+| **Device group** | Mobile or non-mobile (desktop or tablet) |
+| **Recorded scroll** | Yes or no, based on whether GA4 recorded a scroll at or after the first page view |
+
+This comparison would show whether the share of sessions with a recorded scroll differs by device group. A difference could help the team decide which site layout to review first.[^1]
+
+[^1]: In standard GA4 enhanced measurement, the scroll event fires the first time 90% of a page becomes visible vertically. [Google Analytics Help](https://support.google.com/analytics/answer/9216061)
+
+# 4 · Multiple regression
+
+## Available data for regression
+
+::: prompt
+**Prompt 4.** Using the MSDM CEP data, run multiple regression. The dependent variable can be continuous or dichotomous. Regress a dependent variable on a set of independent variables. Code, produce the table, and interpret the result.
+:::
+
+::: data-note
+The CEP does not yet have sufficient data to fit a multiple regression.
+:::
+
+Avenue Shabu’s November 24, 2026 GA4 snapshot shows that **19 of 74 page-view sessions** had a recorded scroll. The available summary gives the overall count. A logistic regression would need scroll outcome, device group, and landing-page group measured together for each session, or counts for each combination of those variables.
+
+# 5 · Appendix
+
+- [View my GitHub Pages report](https://falasol.github.io/GA4-3/M08.html)
+
+- [GithUb Repo](https://github.com/falasol/GA4-3)

@@ -1,0 +1,244 @@
+---
+title: "Milestone 4: SQL Pack (Individual)"
+author: "Frank Renn"
+format:
+  html:
+    toc: true
+    embed-resources: true
+    code-copy: true
+---
+
+## Overview
+
+This individual milestone uses BigQuery GoogleSQL to analyze GA4 export data. The eight queries demonstrate date and event filtering, aggregation, parameter extraction, common table expressions (CTEs), and a join for a session-level funnel.
+
+The queries use the [Google Merchandise Store GA4 sample export](https://developers.google.com/analytics/bigquery/web-ecommerce-demo-dataset), `bigquery-public-data.ga4_obfuscated_sample_ecommerce.events_*`. The analysis covers December 1–7, 2020, inclusive. Query 1 uses December 1 only. Each query filters `_TABLE_SUFFIX` to scope its scan to the relevant daily tables.
+
+## Deliverable 1 — Eight GoogleSQL queries and short explanations
+
+<!-- Requirement F is addressed by the Interpretation paragraph after each query. -->
+
+### A. Filtering and scoping
+
+#### Query 1 — Inspect one day of page views
+
+```sql
+SELECT
+  PARSE_DATE('%Y%m%d', event_date) AS event_day,
+  TIMESTAMP_MICROS(event_timestamp) AS event_timestamp_utc,
+  event_name,
+  device.category AS device_category
+FROM `bigquery-public-data.ga4_obfuscated_sample_ecommerce.events_*`
+WHERE _TABLE_SUFFIX = '20201201'
+  AND event_name = 'page_view'
+ORDER BY event_timestamp_utc DESC
+LIMIT 25;
+```
+
+**Interpretation.** This query returns up to 25 of the latest page-view event records in the December 1 export. Each row shows the event day, timestamp, and device category, which helps check the export before building summaries. The event day comes from the GA4 property date, while the timestamp is in UTC. The row limit makes the output easy to inspect, and the suffix filter scopes the table scan.
+
+#### Query 2 — Count mobile shopping events
+
+```sql
+SELECT
+  event_name,
+  COUNT(*) AS mobile_event_count
+FROM `bigquery-public-data.ga4_obfuscated_sample_ecommerce.events_*`
+WHERE _TABLE_SUFFIX BETWEEN '20201201' AND '20201207'
+  AND device.category = 'mobile'
+  AND event_name IN ('view_item', 'add_to_cart', 'purchase')
+GROUP BY event_name
+ORDER BY mobile_event_count DESC, event_name;
+```
+
+**Interpretation.** This query counts selected shopping events recorded on mobile devices during the week. Each row shows how often one action was recorded, which helps compare the volume of product views, cart additions, and purchases on mobile. A visitor can trigger an action multiple times, so the counts measure event volume.
+
+### B. Grouping and aggregation
+
+#### Query 3 — Compare daily event volume and visitors
+
+```sql
+SELECT
+  PARSE_DATE('%Y%m%d', event_date) AS event_day,
+  COUNT(*) AS event_count,
+  COUNT(DISTINCT user_pseudo_id) AS distinct_pseudo_users
+FROM `bigquery-public-data.ga4_obfuscated_sample_ecommerce.events_*`
+WHERE _TABLE_SUFFIX BETWEEN '20201201' AND '20201207'
+GROUP BY event_day
+ORDER BY event_day;
+```
+
+**Interpretation.** This query compares total events and distinct pseudonymous visitor IDs for each day. The two columns help show whether changes in activity coincide with changes in the number of observed visitor IDs. Events with a missing ID contribute to the event total, and one person can have multiple IDs across browsers or devices.
+
+#### Query 4 — Sum daily purchase revenue in USD
+
+```sql
+SELECT
+  PARSE_DATE('%Y%m%d', event_date) AS event_day,
+  COUNT(*) AS purchase_events,
+  COUNT(ecommerce.purchase_revenue_in_usd) AS events_with_usd_revenue,
+  ROUND(SUM(ecommerce.purchase_revenue_in_usd), 2) AS purchase_revenue_usd
+FROM `bigquery-public-data.ga4_obfuscated_sample_ecommerce.events_*`
+WHERE _TABLE_SUFFIX BETWEEN '20201201' AND '20201207'
+  AND event_name = 'purchase'
+GROUP BY event_day
+ORDER BY event_day;
+```
+
+**Interpretation.** This query sums the exported USD revenue field on purchase events for each day with recorded purchases. The two count columns show how many purchase events contributed a revenue value and help flag gaps before comparing daily sales. The sum excludes missing values and covers purchase events only, so it does not subtract refunds.
+
+### C. UNNEST event parameters
+
+#### Query 5 — Rank pages by views using a string parameter
+
+```sql
+WITH page_views AS (
+  SELECT
+    (
+      SELECT ANY_VALUE(param.value.string_value)
+      FROM UNNEST(event_params) AS param
+      WHERE param.key = 'page_location'
+    ) AS page_url
+  FROM `bigquery-public-data.ga4_obfuscated_sample_ecommerce.events_*`
+  WHERE _TABLE_SUFFIX BETWEEN '20201201' AND '20201207'
+    AND event_name = 'page_view'
+)
+SELECT
+  page_url,
+  COUNT(*) AS page_views
+FROM page_views
+WHERE page_url IS NOT NULL
+GROUP BY page_url
+ORDER BY page_views DESC, page_url
+LIMIT 10;
+```
+
+**Interpretation.** This query pulls `page_location` from `event_params` as a string and ranks the ten URLs with the most recorded views. It shows which pages attracted the most viewing activity, including repeat views. Rows without a URL are excluded, and query-string variants can appear as separate URLs.
+
+#### Query 6 — Compare recorded engagement time by device using an integer parameter
+
+```sql
+WITH engagement_events AS (
+  SELECT
+    device.category AS device_category,
+    (
+      SELECT ANY_VALUE(param.value.int_value)
+      FROM UNNEST(event_params) AS param
+      WHERE param.key = 'engagement_time_msec'
+    ) AS engagement_time_msec
+  FROM `bigquery-public-data.ga4_obfuscated_sample_ecommerce.events_*`
+  WHERE _TABLE_SUFFIX BETWEEN '20201201' AND '20201207'
+)
+SELECT
+  device_category,
+  COUNT(*) AS event_count,
+  COUNT(engagement_time_msec) AS events_with_engagement_time,
+  ROUND(SUM(engagement_time_msec) / 60000.0, 2) AS recorded_engagement_minutes
+FROM engagement_events
+GROUP BY device_category
+ORDER BY recorded_engagement_minutes DESC, device_category;
+```
+
+**Interpretation.** This query extracts the integer `engagement_time_msec` parameter and converts the sum to minutes for each device category. The total shows where the most engagement time was recorded, while the event counts show how often the parameter was present. Device categories with more visitors can accumulate more minutes, so this metric alone does not measure engagement per visitor.
+
+### D. CTE and modular query structure
+
+#### Query 7 — Count daily session starts
+
+```sql
+WITH session_start_events AS (
+  SELECT
+    PARSE_DATE('%Y%m%d', event_date) AS event_day,
+    user_pseudo_id,
+    (
+      SELECT ANY_VALUE(param.value.int_value)
+      FROM UNNEST(event_params) AS param
+      WHERE param.key = 'ga_session_id'
+    ) AS session_id
+  FROM `bigquery-public-data.ga4_obfuscated_sample_ecommerce.events_*`
+  WHERE _TABLE_SUFFIX BETWEEN '20201201' AND '20201207'
+    AND event_name = 'session_start'
+),
+distinct_daily_sessions AS (
+  SELECT DISTINCT
+    event_day,
+    user_pseudo_id,
+    session_id
+  FROM session_start_events
+  WHERE user_pseudo_id IS NOT NULL
+    AND session_id IS NOT NULL
+)
+SELECT
+  event_day,
+  COUNT(*) AS sessions_started
+FROM distinct_daily_sessions
+GROUP BY event_day
+ORDER BY event_day;
+```
+
+**Interpretation.** This query extracts the session ID, deduplicates each visitor and session pair on the recorded start day, and counts the resulting sessions by day. The daily counts help compare how many visits began throughout the week. Start events with missing IDs are excluded, and a session that started before the window will not appear in this measure.
+
+### E. Joining or combining
+
+#### Query 8 — Calculate same-session cart-to-purchase conversion
+
+```sql
+WITH funnel_events AS (
+  SELECT
+    user_pseudo_id,
+    event_name,
+    event_timestamp,
+    (
+      SELECT ANY_VALUE(param.value.int_value)
+      FROM UNNEST(event_params) AS param
+      WHERE param.key = 'ga_session_id'
+    ) AS session_id
+  FROM `bigquery-public-data.ga4_obfuscated_sample_ecommerce.events_*`
+  WHERE _TABLE_SUFFIX BETWEEN '20201201' AND '20201207'
+    AND event_name IN ('add_to_cart', 'purchase')
+    AND user_pseudo_id IS NOT NULL
+),
+cart_sessions AS (
+  SELECT
+    user_pseudo_id,
+    session_id,
+    MIN(event_timestamp) AS first_cart_timestamp
+  FROM funnel_events
+  WHERE event_name = 'add_to_cart'
+    AND session_id IS NOT NULL
+  GROUP BY user_pseudo_id, session_id
+),
+purchase_sessions AS (
+  SELECT
+    user_pseudo_id,
+    session_id,
+    MAX(event_timestamp) AS last_purchase_timestamp
+  FROM funnel_events
+  WHERE event_name = 'purchase'
+    AND session_id IS NOT NULL
+  GROUP BY user_pseudo_id, session_id
+)
+SELECT
+  COUNT(*) AS cart_sessions,
+  COUNT(purchase_sessions.session_id) AS cart_sessions_with_later_purchase,
+  ROUND(
+    100 * SAFE_DIVIDE(COUNT(purchase_sessions.session_id), COUNT(*)),
+    2
+  ) AS cart_to_purchase_pct
+FROM cart_sessions
+LEFT JOIN purchase_sessions
+  ON cart_sessions.user_pseudo_id = purchase_sessions.user_pseudo_id
+  AND cart_sessions.session_id = purchase_sessions.session_id
+  AND purchase_sessions.last_purchase_timestamp > cart_sessions.first_cart_timestamp;
+```
+
+**Interpretation.** This query measures the share of sessions with an add-to-cart event that also recorded a later purchase within the same session and date window. The left join preserves all eligible cart sessions, and the pre-aggregation counts each cart session once even if it contains several purchase events. The percentage can serve as a baseline for comparing checkout performance. Purchases after the final export day or at the exact same timestamp as the first cart event are outside this definition.
+
+## Appendix
+
+**Published report:** 
+
+-   [View my GitHub Pages report](https://falasol.github.io/GA4-3/GA4-4.html)
+
+-   [GithUb Repo](https://github.com/falasol/GA4-3)
+
